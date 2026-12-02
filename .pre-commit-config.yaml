@@ -2,7 +2,7 @@
 #
 #    devctl
 #
-#    https://github.com/giantswarm/devctl/blob/8f633b8ebe3132677b60fc6b0a5fdee946339bc7/pkg/gen/input/precommit/internal/file/pre-commit-config.yaml.template
+#    https://github.com/giantswarm/devctl/blob/84caccc8334479d1752d924494e76942d6ec1188/pkg/gen/input/precommit/internal/file/pre-commit-config.yaml.template
 #
 minimum_pre_commit_version: '2.17'
 default_install_hook_types: [pre-commit, commit-msg]
@@ -37,29 +37,58 @@ repos:
         exclude: "(.*testdata/.*|^\\.yarn/.*|^helm/[^/]+/charts/.*|.*.patch)"
 
   - repo: https://github.com/compilerla/conventional-pre-commit
-    rev: v4.4.0
+    rev: v4.5.0
     hooks:
       - id: conventional-pre-commit
         stages: [commit-msg]
         args: [--strict]
 
-  # Go hooks
-  - repo: https://github.com/dnephin/pre-commit-golang
-    rev: v0.5.1
+  # Go hooks run the tools on the PATH: gofmt and go from the Go toolchain,
+  # goimports and golangci-lint at the versions zz_generated.pre-commit.yaml installs.
+  # They replace the archived dnephin/pre-commit-golang and keep its behaviour.
+  - repo: local
     hooks:
       - id: go-fmt
+        name: go fmt
+        language: system
+        files: '\.go$'
+        entry: >-
+          bash -c 'command -v gofmt > /dev/null || { echo "gofmt not installed or available in the PATH, see https://go.dev/doc/install"; exit 1; };
+          out="$(gofmt -l -w "$@")"; rc=$?;
+          [ -z "$out" ] || echo "$out";
+          [ $rc -eq 0 ] && [ -z "$out" ]' --
       - id: go-mod-tidy
+        name: go mod tidy
+        language: system
+        files: '\.go$'
+        pass_filenames: false
+        entry: >-
+          bash -c 'if go mod tidy -v 2>&1 | grep -q "updates to go.mod needed"; then exit 1; fi;
+          git diff --exit-code go.* > /dev/null 2>&1;
+          if [ $? -eq 1 ]; then echo "go.mod or go.sum differs, please re-add it to your commit"; exit 1; fi' --
       - id: golangci-lint
+        name: golangci-lint
+        language: system
+        types: [go]
+        pass_filenames: false
+        entry: golangci-lint run
         args:
-          - -E=gosec
-          - -E=goconst
-          - -E=govet
+          # Let independent sessions and worktrees lint at the same time.
+          - --allow-parallel-runners
           # No --timeout: golangci-lint v2 has none by default and a flag would
           # override a repo's `run.timeout` in .golangci.yml, its place to set one.
           # List all issues found
           - --max-same-issues=0
           - --max-issues-per-linter=0
       - id: go-imports
+        name: go imports
+        language: system
+        files: '\.go$'
+        entry: >-
+          bash -c 'command -v goimports > /dev/null || { echo "goimports not installed or available in the PATH, see https://pkg.go.dev/golang.org/x/tools/cmd/goimports"; exit 1; };
+          out="$(goimports -l -w "$@")"; rc=$?;
+          [ -z "$out" ] || echo "$out";
+          [ $rc -eq 0 ] && [ -z "$out" ]' --
         args: [ -local, github.com/giantswarm/oncall-shift-reporter ]
 
   # Renovate's gomod manager reads a require line's trailing comment as one
@@ -128,7 +157,7 @@ repos:
       - id: helm-schema-oncall-shift-reporter
         name: "verify helm/oncall-shift-reporter/values.schema.json is up to date"
         language: golang
-        additional_dependencies: ['github.com/giantswarm/schemalint/v2@v2.6.3', 'github.com/losisin/helm-values-schema-json/v2@v2.6.0']
+        additional_dependencies: ['github.com/giantswarm/schemalint/v2@v2.6.3', 'github.com/losisin/helm-values-schema-json/v2@v2.6.1']
         files: ^helm/oncall-shift-reporter/(values\.yaml|\.schema\.yaml|values\.schema\.json|zz_generated\.app-platform\.values\.yaml)$
         pass_filenames: false
         require_serial: true
@@ -142,7 +171,7 @@ repos:
             python3 -c 'import json,sys; h=lambda o: {**{k:v for k,v in o.items() if k!="additionalProperties"},"unevaluatedProperties":False} if ("$ref" in o and o.get("additionalProperties") is False) else o; p=sys.argv[1]; f=open(p,encoding="utf-8"); d=json.load(f,object_hook=h); f.close(); f=open(p,"w",encoding="utf-8"); json.dump(d,f); f.close()' "$tmp"
             schemalint normalize "$tmp" -o "$tmp" --force
             if ! diff -u helm/oncall-shift-reporter/values.schema.json "$tmp"; then
-              echo "helm/oncall-shift-reporter/values.schema.json is out of date -- run 'devctl gen precommit' and commit the result" >&2
+              printf '%s\n' "helm/oncall-shift-reporter/values.schema.json is out of date; run from the repository root and commit the result:" 'devctl gen precommit --language='"'"'go'"'"' --repo-name='"'"'github.com/giantswarm/oncall-shift-reporter'"'"' --flavors='"'"'helmchart'"'"' --k8s-schema-version='"'"'v1.33.1'"'"'' >&2
               exit 1
             fi
   - repo: https://github.com/giantswarm/schemalint
@@ -160,6 +189,10 @@ repos:
     rev: "v1.14.2"
     hooks:
       - id: helm-docs
+        # The upstream script hook uses helm-docs from PATH. Build this rev
+        # in pre-commit's isolated Go environment so local and CI runs agree.
+        language: golang
+        entry: helm-docs
         args:
           - --chart-search-root=helm
           - --chart-to-generate=helm/oncall-shift-reporter

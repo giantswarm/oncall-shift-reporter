@@ -9,7 +9,7 @@ require (
 
 require (
 	github.com/google/go-querystring v1.1.0 // indirect
-	github.com/gorilla/websocket v1.2.0 // indirect
+	github.com/gorilla/websocket v1.5.3 // indirect
 	github.com/pkg/errors v0.8.1 // indirect
 )
 
@@ -18,6 +18,6 @@ require (
 // versions, so they survive module-graph pruning and cannot be bumped via a
 // plain require (go mod tidy reverts unimported deps). These modules are not
 // compiled into the binary; the replace only raises the version nancy scans.
-replace golang.org/x/crypto => golang.org/x/crypto v0.58.0
+replace golang.org/x/crypto => golang.org/x/crypto v0.59.0
 
-replace golang.org/x/sys => golang.org/x/sys v0.49.0
+replace golang.org/x/sys => golang.org/x/sys v0.50.0
