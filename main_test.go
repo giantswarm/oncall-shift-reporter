@@ -5,6 +5,13 @@ import (
 	"time"
 )
 
+const (
+	kaasCloudID  = "PL1PQV0"
+	kaasOnpremID = "P253Q7G"
+	foundationID = "PCURAU6"
+	platformID   = "PP96MB8"
+)
+
 func activeIDs(t time.Time) []string {
 	ids := []string{}
 	for _, s := range schedules {
@@ -24,17 +31,17 @@ func TestSchedulesAroundFoundationCutover(t *testing.T) {
 		{
 			name: "the evening before the cutover counts kaas_cloud and kaas_onprem",
 			at:   time.Date(2026, 12, 1, 22, 0, 0, 0, time.UTC),
-			want: []string{"PL1PQV0", "P253Q7G", "PP96MB8"},
+			want: []string{kaasCloudID, kaasOnpremID, platformID},
 		},
 		{
 			name: "the evening of the cutover counts foundation",
 			at:   time.Date(2026, 12, 2, 22, 0, 0, 0, time.UTC),
-			want: []string{"PCURAU6", "PP96MB8"},
+			want: []string{foundationID, platformID},
 		},
 		{
 			name: "later months count foundation",
 			at:   time.Date(2027, 1, 19, 22, 0, 0, 0, time.UTC),
-			want: []string{"PCURAU6", "PP96MB8"},
+			want: []string{foundationID, platformID},
 		},
 	}
 
