@@ -17,11 +17,30 @@ const (
 	HOUR_TO_CHECK = 22
 )
 
+// foundationCutover is when the foundation area replaced the kaas_cloud and
+// kaas_onprem areas. Their schedules stay in PagerDuty with overrides that no
+// longer page anyone, so they only count before it.
+var foundationCutover = time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+
+// schedule is a PagerDuty area schedule whose on-caller counts as a shift from
+// from (inclusive) until until (exclusive). A zero time leaves that side open.
+type schedule struct {
+	id    string
+	name  string
+	from  time.Time
+	until time.Time
+}
+
+func (s schedule) activeAt(t time.Time) bool {
+	return (s.from.IsZero() || !t.Before(s.from)) && (s.until.IsZero() || t.Before(s.until))
+}
+
 var (
-	scheduleIDs = []string{
-		"PL1PQV0", // Kaas-cloud On-Call Schedule
-		"P253Q7G", // Kaas-onprem On-Call Schedule
-		"PP96MB8", // platform On-Call Schedule
+	schedules = []schedule{
+		{id: "PL1PQV0", name: "kaas_cloud", until: foundationCutover},
+		{id: "P253Q7G", name: "kaas_onprem", until: foundationCutover},
+		{id: "PCURAU6", name: "foundation", from: foundationCutover},
+		{id: "PP96MB8", name: "platform"},
 	}
 
 	pagerdutyAuthToken string
@@ -125,9 +144,13 @@ func main() {
 
 	shifts := map[string]int{}
 
-	for _, schedule := range scheduleIDs {
+	for _, s := range schedules {
 		for _, t := range times {
-			oncaller, err := getOncaller(pagerdutyClient, schedule, t)
+			if !s.activeAt(t) {
+				continue
+			}
+
+			oncaller, err := getOncaller(pagerdutyClient, s.id, t)
 			if err != nil {
 				log.Fatalf("%v", err)
 			}
